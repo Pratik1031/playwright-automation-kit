@@ -1,0 +1,99 @@
+# ─────────────────────────────────────────────────────────────────────────────
+#  GitHub Actions — Playwright Automation CI
+#  Triggers: push to main/develop, PRs, and manual dispatch
+# ─────────────────────────────────────────────────────────────────────────────
+
+name: Playwright Automation CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+  workflow_dispatch:
+    inputs:
+      env:
+        description: "Target environment"
+        required: true
+        default: "qa"
+        type: choice
+        options: [dev, qa, staging]
+      tags:
+        description: "Pytest marker filter (e.g. smoke, regression)"
+        required: false
+        default: "smoke"
+
+env:
+  ENV: ${{ github.event.inputs.env || 'qa' }}
+  PYTHON_VERSION: "3.11"
+
+jobs:
+  test:
+    name: Run ${{ github.event.inputs.tags || 'smoke' }} tests on ${{ github.event.inputs.env || 'qa' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: "pip"
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Install Playwright browsers
+        run: playwright install chromium --with-deps
+
+      - name: Create .env from secrets
+        run: |
+          echo "ENV=${{ env.ENV }}" > .env
+          echo "APP_USERNAME=${{ secrets.APP_USERNAME }}" >> .env
+          echo "APP_PASSWORD=${{ secrets.APP_PASSWORD }}" >> .env
+          echo "API_KEY=${{ secrets.API_KEY }}" >> .env
+          echo "SSO_CLIENT_ID=${{ secrets.SSO_CLIENT_ID }}" >> .env
+          echo "SSO_CLIENT_SECRET=${{ secrets.SSO_CLIENT_SECRET }}" >> .env
+          echo "SSO_TOKEN_URL=${{ secrets.SSO_TOKEN_URL }}" >> .env
+          echo "USE_MOCK_SSO=${{ secrets.USE_MOCK_SSO || 'true' }}" >> .env
+
+      - name: Run tests
+        run: |
+          TAGS="${{ github.event.inputs.tags || 'smoke' }}"
+          pytest -m "$TAGS" \
+            --html=reports/report.html \
+            --self-contained-html \
+            -v \
+            --reruns 2 \
+            --reruns-delay 3
+        env:
+          ENV: ${{ env.ENV }}
+
+      - name: Upload HTML report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-report-${{ github.run_number }}
+          path: reports/
+          retention-days: 30
+
+      - name: Upload traces on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-traces-${{ github.run_number }}
+          path: reports/traces/
+          retention-days: 7
+
+      - name: Upload videos on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-videos-${{ github.run_number }}
+          path: reports/videos/
+          retention-days: 7

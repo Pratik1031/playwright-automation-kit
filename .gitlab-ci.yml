@@ -1,0 +1,117 @@
+# ─────────────────────────────────────────────────────────────────────────────
+#  GitLab CI — Playwright Automation Pipeline
+#  Stages: install → smoke → regression → report
+# ─────────────────────────────────────────────────────────────────────────────
+
+image: python:3.11-slim
+
+variables:
+  ENV: "qa"
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+  PLAYWRIGHT_BROWSERS_PATH: "$CI_PROJECT_DIR/.playwright-browsers"
+
+cache:
+  key: "$CI_COMMIT_REF_SLUG"
+  paths:
+    - .cache/pip
+    - .playwright-browsers
+
+stages:
+  - install
+  - smoke
+  - regression
+  - report
+
+# ── Install ───────────────────────────────────────────────────────────────────
+
+install:
+  stage: install
+  script:
+    - apt-get update -qq && apt-get install -y -qq wget gnupg
+    - pip install -r requirements.txt
+    - playwright install chromium --with-deps
+  artifacts:
+    paths:
+      - .playwright-browsers/
+    expire_in: 1 hour
+
+# ── Smoke Tests ───────────────────────────────────────────────────────────────
+
+smoke:
+  stage: smoke
+  needs: [install]
+  script:
+    - cp .env.example .env
+    - |
+      echo "ENV=$ENV" >> .env
+      echo "APP_USERNAME=$APP_USERNAME" >> .env
+      echo "APP_PASSWORD=$APP_PASSWORD" >> .env
+      echo "API_KEY=$API_KEY" >> .env
+      echo "USE_MOCK_SSO=${USE_MOCK_SSO:-true}" >> .env
+    - pytest -m smoke --html=reports/smoke-report.html --self-contained-html -v
+  artifacts:
+    when: always
+    paths:
+      - reports/
+    expire_in: 7 days
+  variables:
+    ENV: $ENV
+  only:
+    - merge_requests
+    - main
+    - develop
+
+# ── Regression Tests ──────────────────────────────────────────────────────────
+
+regression:
+  stage: regression
+  needs: [smoke]
+  script:
+    - cp .env.example .env
+    - |
+      echo "ENV=$ENV" >> .env
+      echo "APP_USERNAME=$APP_USERNAME" >> .env
+      echo "APP_PASSWORD=$APP_PASSWORD" >> .env
+      echo "API_KEY=$API_KEY" >> .env
+      echo "USE_MOCK_SSO=${USE_MOCK_SSO:-true}" >> .env
+    - pytest -m regression
+        --html=reports/regression-report.html
+        --self-contained-html
+        -v
+        -n auto
+        --reruns 2
+        --reruns-delay 3
+  artifacts:
+    when: always
+    paths:
+      - reports/
+      - reports/traces/
+      - reports/videos/
+    expire_in: 30 days
+  only:
+    - main
+    - schedules
+
+# ── Nightly full suite ────────────────────────────────────────────────────────
+
+nightly:
+  stage: regression
+  needs: [smoke]
+  script:
+    - cp .env.example .env
+    - echo "ENV=staging" >> .env
+    - pytest
+        --html=reports/nightly-report.html
+        --self-contained-html
+        -v
+        -n auto
+        --reruns 2
+  artifacts:
+    when: always
+    paths:
+      - reports/
+    expire_in: 30 days
+  only:
+    - schedules
+  environment:
+    name: staging

@@ -1,0 +1,50 @@
+# ─────────────────────────────────────────────
+#  Playwright Automation Starter Kit
+#  Environment Configuration
+# ─────────────────────────────────────────────
+
+default_env: qa
+
+environments:
+  dev:
+    base_url: "https://dev.yourapp.com"
+    api_base_url: "https://dev-api.yourapp.com"
+    timeout: 30000
+    headless: true
+
+  qa:
+    base_url: "https://qa.yourapp.com"
+    api_base_url: "https://qa-api.yourapp.com"
+    timeout: 30000
+    headless: true
+
+  staging:
+    base_url: "https://staging.yourapp.com"
+    api_base_url: "https://staging-api.yourapp.com"
+    timeout: 45000
+    headless: true
+
+  prod:
+    base_url: "https://yourapp.com"
+    api_base_url: "https://api.yourapp.com"
+    timeout: 60000
+    headless: true
+
+browser:
+  name: chromium          # chromium | firefox | webkit
+  slow_mo: 0              # ms between actions (useful for debugging)
+  video: "retain-on-failure"   # off | on | retain-on-failure
+  screenshot: "only-on-failure"
+  trace: "retain-on-failure"
+
+retry:
+  count: 2                # number of retries on failure
+  delay: 1000             # ms between retries
+
+pdf:
+  download_dir: "reports/downloads"
+  timeout: 15             # seconds to wait for PDF download
+
+api:
+  timeout: 10             # seconds
+  verify_ssl: true
